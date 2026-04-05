@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>任意四邊形密鋪</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #f0f4f8;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none; /* 防止手機端滑動螢幕 */
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            z-index: 10;
+        }
+
+        button {
+            background-color: #4a90e2;
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            transition: transform 0.2s, background-color 0.2s;
+            outline: none;
+        }
+
+        button:hover {
+            background-color: #357abd;
+            transform: translateY(-2px);
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        .instructions {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.85);
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            pointer-events: none;
+            color: #333;
+        }
+
+        .instructions h1 {
+            margin: 0 0 10px 0;
+            font-size: 20px;
+            color: #2c3e50;
+        }
+
+        .instructions p {
+            margin: 0;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="instructions">
+        <h1>四邊形密鋪實驗</h1>
+        <p>請自由拖動畫面上的四個白色圓點。<br>點擊右下角按鈕觀察幾何奇蹟！</p>
+    </div>
+
+    <div class="controls">
+        <button id="toggleBtn">複製密鋪</button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const toggleBtn = document.getElementById('toggleBtn');
+
+        let width, height;
+        let isTessellating = false;
+        
+        // 四邊形的四個頂點
+        let points = [];
+        
+        // 互動狀態
+        let draggedPoint = null;
+        const POINT_RADIUS = 12;
+
+        // 配色
+        const COLOR_EVEN = '#FFD166'; // 主四邊形顏色
+        const COLOR_ODD = '#EF476F';  // 旋轉後的四邊形顏色
+        const STROKE_COLOR = '#264653';
+
+        function init() {
+            resize();
+            window.addEventListener('resize', resize);
+
+            // 初始化四個頂點在畫面中央
+            const cx = width / 2;
+            const cy = height / 2;
+            const size = Math.min(width, height) * 0.2;
+            points = [
+                { x: cx - size, y: cy - size * 0.8 },
+                { x: cx + size * 1.2, y: cy - size * 1.1 },
+                { x: cx + size * 0.9, y: cy + size },
+                { x: cx - size * 1.1, y: cy + size * 0.7 }
+            ];
+
+            setupEvents();
+            requestAnimationFrame(draw);
+        }
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+
+        // --- 互動事件處理 ---
+        function setupEvents() {
+            const getPos = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                let clientX = e.clientX;
+                let clientY = e.clientY;
+                if (e.touches && e.touches.length > 0) {
+                    clientX = e.touches[0].clientX;
+                    clientY = e.touches[0].clientY;
+                }
+                return {
+                    x: clientX - rect.left,
+                    y: clientY - rect.top
+                };
+            };
+
+            const onDown = (e) => {
+                const pos = getPos(e);
+                // 尋找被點擊的點
+                for (let i = 0; i < points.length; i++) {
+                    const dx = pos.x - points[i].x;
+                    const dy = pos.y - points[i].y;
+                    if (dx * dx + dy * dy <= (POINT_RADIUS * 2) ** 2) { // 稍微加大觸控範圍
+                        draggedPoint = points[i];
+                        break;
+                    }
+                }
+            };
+
+            const onMove = (e) => {
+                if (draggedPoint) {
+                    e.preventDefault(); // 防止滾動
+                    const pos = getPos(e);
+                    draggedPoint.x = pos.x;
+                    draggedPoint.y = pos.y;
+                }
+            };
+
+            const onUp = () => {
+                draggedPoint = null;
+            };
+
+            canvas.addEventListener('mousedown', onDown);
+            window.addEventListener('mousemove', onMove, { passive: false });
+            window.addEventListener('mouseup', onUp);
+
+            canvas.addEventListener('touchstart', onDown, { passive: false });
+            window.addEventListener('touchmove', onMove, { passive: false });
+            window.addEventListener('touchend', onUp);
+
+            toggleBtn.addEventListener('click', () => {
+                isTessellating = !isTessellating;
+                if (isTessellating) {
+                    toggleBtn.textContent = '取消密鋪';
+                    toggleBtn.style.backgroundColor = '#e74c3c';
+                } else {
+                    toggleBtn.textContent = '複製密鋪';
+                    toggleBtn.style.backgroundColor = '#4a90e2';
+                }
+            });
+        }
+
+        // --- 繪圖邏輯 ---
+        function drawPolygon(pts, fillColor) {
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length; i++) {
+                ctx.lineTo(pts[i].x, pts[i].y);
+            }
+            ctx.closePath();
+            ctx.fillStyle = fillColor;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = STROKE_COLOR;
+            ctx.stroke();
+        }
+
+        function drawPoint(p) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, POINT_RADIUS, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = STROKE_COLOR;
+            ctx.stroke();
+            
+            // 點的中心小圓
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+            ctx.fillStyle = STROKE_COLOR;
+            ctx.fill();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+
+            if (isTessellating) {
+                // 數學原理：任意四邊形的密鋪可由兩個平移向量構成
+                // 第一個平移向量：u = P2 - P0
+                // 第二個平移向量：v = P3 - P1
+                const u = { x: points[2].x - points[0].x, y: points[2].y - points[0].y };
+                const v = { x: points[3].x - points[1].x, y: points[3].y - points[1].y };
+                const det = u.x * v.y - u.y * v.x;
+
+                if (Math.abs(det) > 1) { // 避免四邊形退化成一條線時當機
+                    // 計算螢幕四個角在平移座標系中的範圍，以決定要畫多少個圖形
+                    let iMin = Infinity, iMax = -Infinity, jMin = Infinity, jMax = -Infinity;
+                    const corners = [
+                        {x: 0, y: 0}, {x: width, y: 0}, 
+                        {x: width, y: height}, {x: 0, y: height}
+                    ];
+                    
+                    corners.forEach(c => {
+                        const dx = c.x - points[0].x;
+                        const dy = c.y - points[0].y;
+                        const i = (v.y * dx - v.x * dy) / det;
+                        const j = (-u.y * dx + u.x * dy) / det;
+                        iMin = Math.min(iMin, i);
+                        iMax = Math.max(iMax, i);
+                        jMin = Math.min(jMin, j);
+                        jMax = Math.max(jMax, j);
+                    });
+
+                    // 限制渲染範圍，避免意外的效能問題
+                    const rangeLimit = 30;
+                    const startI = Math.max(-rangeLimit, Math.floor(iMin) - 1);
+                    const endI = Math.min(rangeLimit, Math.ceil(iMax) + 1);
+                    const startJ = Math.max(-rangeLimit, Math.floor(jMin) - 1);
+                    const endJ = Math.min(rangeLimit, Math.ceil(jMax) + 1);
+
+                    // 繪製密鋪圖案
+                    for (let i = startI; i <= endI; i++) {
+                        for (let j = startJ; j <= endJ; j++) {
+                            const tx = i * u.x + j * v.x;
+                            const ty = i * u.y + j * v.y;
+
+                            // 1. 繪製同向的四邊形 (Even)
+                            const evenPts = points.map(p => ({
+                                x: p.x + tx,
+                                y: p.y + ty
+                            }));
+                            drawPolygon(evenPts, COLOR_EVEN);
+
+                            // 2. 繪製旋轉 180 度的四邊形 (Odd)
+                            // 旋轉中心為 P0 和 P1 的中點，因此點 P 會映射到 P0 + P1 - P
+                            const oddPts = points.map(p => ({
+                                x: points[0].x + points[1].x - p.x + tx,
+                                y: points[0].y + points[1].y - p.y + ty
+                            }));
+                            drawPolygon(oddPts, COLOR_ODD);
+                        }
+                    }
+                } else {
+                    // 若退化成線，僅畫單一四邊形
+                    drawPolygon(points, COLOR_EVEN);
+                }
+            } else {
+                // 僅畫單一四邊形
+                drawPolygon(points, COLOR_EVEN);
+            }
+
+            // 永遠在最上層繪製四個控制點，方便使用者拖拉
+            points.forEach(drawPoint);
+
+            requestAnimationFrame(draw);
+        }
+
+        // 啟動程式
+        init();
+    </script>
+</body>
+</html>
